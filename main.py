@@ -1,0 +1,61 @@
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+import uuid
+
+app = FastAPI()
+
+# In-memory store for endpoints and latest posted data
+endpoints = {}
+
+@app.post("/create_endpoint")
+async def create_endpoint(request: Request):
+    """
+    Create a new unique notification endpoint.
+    Returns endpoint_id and full notification URL.
+    """
+    endpoint_id = str(uuid.uuid4())
+    notification_url = f"/notify/{endpoint_id}"
+
+    # Initialize storage for posted data
+    endpoints[endpoint_id] = {"data": None}
+
+    # Build full URL dynamically based on request
+    base_url = str(request.base_url).rstrip("/")
+    full_url = f"{base_url}{notification_url}"
+
+    return JSONResponse(content={
+        "endpoint_id": endpoint_id,
+        "notification_url": full_url
+    })
+
+@app.post("/notify/{endpoint_id}")
+async def receive_notification(endpoint_id: str, request: Request):
+    """
+    Receive a notification (e.g., CRes POST) for a given endpoint_id.
+    Stores the latest posted data. Returns 200 OK with empty body.
+    """
+    if endpoint_id not in endpoints:
+        return JSONResponse(status_code=404, content={"error": "Invalid endpoint_id"})
+
+    # Accept any POST payload (form or JSON)
+    try:
+        data = await request.json()
+    except ValueError:  # Only catch JSON parsing errors
+        form = await request.form()
+        data = dict(form)
+
+    # Store latest data
+    endpoints[endpoint_id]["data"] = data
+
+    # Return empty 200 response
+    return JSONResponse(status_code=200, content={})
+
+@app.get("/fetch/{endpoint_id}")
+async def fetch_data(endpoint_id: str):
+    """
+    Fetch the latest data posted to the given endpoint_id.
+    """
+    if endpoint_id not in endpoints:
+        return JSONResponse(status_code=404, content={"error": "Invalid endpoint_id"})
+
+    return JSONResponse(content=endpoints[endpoint_id])
