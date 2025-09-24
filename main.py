@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 import uuid
+import os
 
 app = FastAPI()
 
@@ -19,14 +20,16 @@ async def create_endpoint(request: Request):
     # Initialize storage for posted data
     endpoints[endpoint_id] = {"data": None}
 
-    # Build full URL dynamically based on request
-    base_url = str(request.base_url).rstrip("/")
-    full_url = f"{base_url}{notification_url}"
+    # Use request headers to build external URL if behind a proxy (Render)
+    scheme = request.headers.get("x-forwarded-proto", "https")
+    host = request.headers.get("host", request.url.hostname)
+    full_url = f"{scheme}://{host}{notification_url}"
 
     return JSONResponse(content={
         "endpoint_id": endpoint_id,
         "notification_url": full_url
     })
+
 
 @app.post("/notify/{endpoint_id}")
 async def receive_notification(endpoint_id: str, request: Request):
@@ -59,3 +62,9 @@ async def fetch_data(endpoint_id: str):
         return JSONResponse(status_code=404, content={"error": "Invalid endpoint_id"})
 
     return JSONResponse(content=endpoints[endpoint_id])
+
+
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.environ.get("PORT", 8000))
+    uvicorn.run(app, host="0.0.0.0", port=port)
