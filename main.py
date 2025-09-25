@@ -40,17 +40,30 @@ async def receive_notification(endpoint_id: str, request: Request):
     if endpoint_id not in endpoints:
         return JSONResponse(status_code=404, content={"error": "Invalid endpoint_id"})
 
-    # Accept any POST payload (form or JSON)
+    data = None
+
+    # Try JSON first
     try:
         data = await request.json()
-    except ValueError:  # Only catch JSON parsing errors
-        form = await request.form()
-        data = dict(form)
+    except Exception:
+        pass
+
+    # If JSON failed, try form data
+    if not data:
+        try:
+            form = await request.form()
+            data = dict(form)
+        except Exception:
+            pass
+
+    # If still nothing, fallback to raw text
+    if not data:
+        raw_body = await request.body()
+        data = {"raw": raw_body.decode("utf-8")}
 
     # Store latest data
     endpoints[endpoint_id]["data"] = data
 
-    # Return empty 200 response
     return JSONResponse(status_code=200, content={})
 
 @app.get("/fetch/{endpoint_id}")
